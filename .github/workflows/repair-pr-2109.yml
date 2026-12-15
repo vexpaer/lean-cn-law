@@ -1,0 +1,38 @@
+name: Regenerate PR 2109 defect ledger
+on:
+  push:
+    branches: [chatgpt/ledger-repair-2109]
+permissions:
+  contents: write
+jobs:
+  regenerate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: feat/taiwan-investment-expropriation
+          fetch-depth: 0
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Regenerate and validate ledger on exact PR head
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "5ff0048d84be886a6ee90e7f282487a5d2de0ae6"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch origin main
+          test "$(git rev-parse FETCH_HEAD)" = "9df8f93b83d7e20918fcd7613e84c36d5c19773f"
+          git merge --no-edit FETCH_HEAD
+          python3 scripts/build_defect_ledger.py
+          python3 scripts/build_site.py --tracked-only
+          python3 scripts/build_defect_ledger.py --check
+          python3 -m unittest discover -s scripts/tests -p test_defect_ledger.py
+          PYTHONPATH=scripts/tests python3 -m unittest test_review_pages.ReviewTests.test_distinct_evidence
+          git add -- results/unified_defects_ledger.json site/assets/defects_ledger.json site/defects/index.html site/en/defects/index.html
+          git diff --cached --stat
+          if ! git diff --cached --quiet; then
+            git commit -m "chatGPT: regenerate unified defect ledger and review mirrors"
+          fi
+          git push origin HEAD:refs/heads/feat/taiwan-investment-expropriation
